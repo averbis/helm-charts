@@ -33,7 +33,7 @@ spec:
         - env:
             - name: SOLR_HEAP
               value: 512m
-          image: {{ .Values.registryUrl }}/solr/solr:10.2.0
+          image: {{ .Values.registryUrl }}/solr/solr:10.4.1
           livenessProbe:
             exec:
               command:

@@ -65,7 +65,7 @@ spec:
               value: "solr"
             - name: SOLR_PORT
               value: "8983"
-          image: {{ .Values.registryUrl }}/health-discovery/health-discovery:8.7.0
+          image: {{ .Values.registryUrl }}/health-discovery/health-discovery:8.8.1
           livenessProbe:
             exec:
               command:
