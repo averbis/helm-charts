@@ -58,12 +58,10 @@ config:
 # over the `values` fallback, which is intended for local/dev use only.
 secrets:
   existingSecret: ""
-  healthDiscoveryTokenSecret: ""
   values:
     localAuthSecret: ""
     localMfaEncryptionKey: ""
     postgresPassword: ""
-    healthDiscoveryApiToken: ""
     medicalDialogAzureKey: ""
     azureApiKey: ""
     googleApiKey: ""

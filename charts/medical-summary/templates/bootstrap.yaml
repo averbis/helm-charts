@@ -2,6 +2,7 @@
 {{- if not .Values.backend.enabled }}
 {{- fail "bootstrap requires backend.enabled=true" }}
 {{- end }}
+{{- $name := printf "%s-hd-bootstrap" .Release.Name | trunc 52 | trimSuffix "-" }}
 {{- $adminSecret := required "bootstrap requires bootstrap.adminSecret" .Values.bootstrap.adminSecret }}
 {{- $imageTag := required "bootstrap.image.tag must identify an installer image built with the bootstrap runner" .Values.bootstrap.image.tag }}
 apiVersion: v1
