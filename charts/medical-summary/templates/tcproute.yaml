@@ -1,0 +1,21 @@
+{{- if and .Values.gateway.enabled .Values.backend.enabled }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: TCPRoute
+metadata:
+  name: {{ include "medical-summary.fullname" . }}-mllp
+  labels:
+    {{- include "medical-summary.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ .Values.gateway.existingGateway.name | default (include "medical-summary.fullname" .) | quote }}
+      {{- if .Values.gateway.existingGateway.name }}
+      {{- with .Values.gateway.existingGateway.namespace }}
+      namespace: {{ . | quote }}
+      {{- end }}
+      {{- end }}
+      sectionName: {{ .Values.gateway.mllp.sectionName | quote }}
+  rules:
+    - backendRefs:
+        - name: {{ printf "%s-backend" .Release.Name | quote }}
+          port: {{ .Values.backend.service.mllpPort }}
+{{- end }}

@@ -1,0 +1,17 @@
+{{- if and .Values.persistence.docs.enabled (not .Values.persistence.docs.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "frontend.fullname" . }}-docs
+  labels:
+    {{- include "frontend.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.persistence.docs.storageClassName }}
+  storageClassName: {{ .Values.persistence.docs.storageClassName }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.docs.size }}
+{{- end }}

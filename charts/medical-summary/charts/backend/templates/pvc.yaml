@@ -1,0 +1,21 @@
+{{- $fullname := include "backend.fullname" . -}}
+{{- range $name, $spec := .Values.persistence }}
+{{- if $spec.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullname }}-{{ $name | kebabcase }}
+  labels:
+    {{- include "backend.labels" $ | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if $spec.storageClassName }}
+  storageClassName: {{ $spec.storageClassName }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $spec.size }}
+---
+{{- end }}
+{{- end }}

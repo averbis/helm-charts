@@ -1,0 +1,148 @@
+{{- if .Values.bootstrap.enabled }}
+{{- if not .Values.backend.enabled }}
+{{- fail "bootstrap requires backend.enabled=true" }}
+{{- end }}
+{{- if and (not (index .Values "health-discovery" "enabled")) (not .Values.backend.config.healthDiscoveryBaseUrl) }}
+{{- fail "bootstrap requires Health Discovery or backend.config.healthDiscoveryBaseUrl" }}
+{{- end }}
+{{- if or (lt (int .Values.bootstrap.pipelineInstances) 1) (lt (int .Values.bootstrap.timeoutSeconds) 1) }}
+{{- fail "bootstrap pipelineInstances and timeoutSeconds must be positive" }}
+{{- end }}
+{{- $name := printf "%s-hd-bootstrap" .Release.Name | trunc 52 | trimSuffix "-" }}
+{{- $tokenSecret := required "bootstrap requires backend.secrets.healthDiscoveryTokenSecret" .Values.backend.secrets.healthDiscoveryTokenSecret }}
+{{- $licenseSecret := required "bootstrap requires bootstrap.licenseSecret" .Values.bootstrap.licenseSecret }}
+{{- $adminSecret := required "bootstrap requires bootstrap.adminSecret" .Values.bootstrap.adminSecret }}
+{{- $imageTag := required "bootstrap.image.tag must identify an installer image built with the bootstrap runner" .Values.bootstrap.image.tag }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ $tokenSecret | quote }}]
+    verbs: ["get", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: [{{ printf "%s-backend" .Release.Name | quote }}]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}-{{ .Release.Revision }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: health-discovery-bootstrap
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  activeDeadlineSeconds: {{ .Values.bootstrap.activeDeadlineSeconds }}
+  backoffLimit: {{ .Values.bootstrap.backoffLimit }}
+  ttlSecondsAfterFinished: {{ .Values.bootstrap.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: health-discovery-bootstrap
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bootstrap
+          image: {{ printf "%s:%s" .Values.bootstrap.image.repository $imageTag | quote }}
+          imagePullPolicy: {{ .Values.bootstrap.image.pullPolicy }}
+          workingDir: /installer
+          command: ["uv", "run", "--no-sync", "python", "scripts/bootstrap_health_discovery.py"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: HOME
+              value: /home/averbis
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: UV_NO_CACHE
+              value: "true"
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: HEALTH_DISCOVERY_BASE_URL
+              value: {{ include "backend.healthDiscoveryBaseUrl" (dict "Values" .Values.backend "Release" .Release) | quote }}
+            - name: HEALTH_DISCOVERY_PROJECT
+              value: {{ .Values.backend.config.healthDiscoveryProject | quote }}
+            - name: TOKEN_SECRET_NAME
+              value: {{ $tokenSecret | quote }}
+            - name: BACKEND_DEPLOYMENT_NAME
+              value: {{ printf "%s-backend" .Release.Name | quote }}
+            - name: PIPELINE_INSTANCES
+              value: {{ .Values.bootstrap.pipelineInstances | quote }}
+            - name: INITIALIZE_PIPELINES
+              value: {{ .Values.bootstrap.initializePipelines | quote }}
+            - name: HD_TIMEOUT_SECONDS
+              value: {{ .Values.bootstrap.timeoutSeconds | quote }}
+            - name: LICENSE_FILE
+              value: /bootstrap/license/license.lic
+            - name: HD_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $adminSecret | quote }}
+                  key: HD_ADMIN_USERNAME
+            - name: HD_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $adminSecret | quote }}
+                  key: HD_ADMIN_PASSWORD
+          resources:
+            {{- toYaml .Values.bootstrap.resources | nindent 12 }}
+          volumeMounts:
+            - name: temporary
+              mountPath: /tmp
+            - name: license
+              mountPath: /bootstrap/license
+              readOnly: true
+      volumes:
+        - name: temporary
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: license
+          secret:
+            secretName: {{ $licenseSecret | quote }}
+            items:
+              - key: license.lic
+                path: license.lic
+{{- end }}

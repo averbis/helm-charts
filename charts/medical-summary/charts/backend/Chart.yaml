@@ -1,0 +1,6 @@
+apiVersion: v2
+name: backend
+description: Medical Summary backend API (FastAPI) subchart.
+type: application
+version: 0.1.0
+appVersion: "4.18.1"

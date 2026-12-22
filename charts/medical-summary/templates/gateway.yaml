@@ -1,0 +1,33 @@
+{{- if and .Values.gateway.enabled (not .Values.gateway.existingGateway.name) }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ include "medical-summary.fullname" . }}
+  labels:
+    {{- include "medical-summary.labels" . | nindent 4 }}
+  {{- with .Values.gateway.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  gatewayClassName: {{ .Values.gateway.className | quote }}
+  listeners:
+    - name: http
+      hostname: {{ .Values.global.hostname | quote }}
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same
+    {{- if .Values.backend.enabled }}
+    - name: {{ .Values.gateway.mllp.sectionName | quote }}
+      port: {{ .Values.gateway.mllp.port }}
+      protocol: TCP
+      allowedRoutes:
+        kinds:
+          - group: gateway.networking.k8s.io
+            kind: TCPRoute
+        namespaces:
+          from: Same
+    {{- end }}
+{{- end }}
