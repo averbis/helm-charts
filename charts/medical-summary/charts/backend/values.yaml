@@ -43,8 +43,6 @@ config:
   postgresPort: 5432
   postgresDb: medical_summary_db
   postgresUser: medical_summary_user
-  healthDiscoveryBaseUrl: "" # defaults to the release's health-discovery service if empty
-  healthDiscoveryProject: medical-summary
   kdlVersion: "2025"
   mllpHost: "0.0.0.0"
   mllpLimit: "100000000"

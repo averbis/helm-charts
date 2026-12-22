@@ -88,15 +88,6 @@ spec:
                 secretKeyRef:
                   name: {{ include "backend.secretName" . }}
                   key: POSTGRES_PASSWORD
-            - name: HEALTH_DISCOVERY_BASE_URL
-              value: {{ include "backend.healthDiscoveryBaseUrl" . }}
-            - name: HEALTH_DISCOVERY_PROJECT
-              value: {{ .Values.config.healthDiscoveryProject | quote }}
-            - name: HEALTH_DISCOVERY_API_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.secrets.healthDiscoveryTokenSecret | default (include "backend.secretName" .) }}
-                  key: HEALTH_DISCOVERY_API_TOKEN
             - name: MEDICAL_DIALOG_AZURE_KEY
               valueFrom:
                 secretKeyRef:

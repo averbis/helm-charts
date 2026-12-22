@@ -25,10 +25,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- .Values.config.postgresHost | default (printf "%s-database" .Release.Name) -}}
 {{- end -}}
 
-{{- define "backend.healthDiscoveryBaseUrl" -}}
-{{- .Values.config.healthDiscoveryBaseUrl | default (printf "http://%s-health-discovery-hd:8080/health-discovery" .Release.Name) -}}
-{{- end -}}
-
 {{- define "backend.configFileKeys" -}}
 {{- $source := .Values.configFilesSource | default dict -}}
 {{- $sources := add (ternary 1 0 (not (empty .Values.configFiles))) (ternary 1 0 (not (empty $source.existingConfigMap))) (ternary 1 0 (not (empty $source.existingSecret))) -}}

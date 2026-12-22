@@ -1,10 +1,9 @@
 # medical-summary Helm chart
 
-Umbrella chart deploying the full Medical Summary stack — backend, frontend,
-database (custom pgvector/ParadeDB Postgres), and health-discovery (hd + mariadb
-+ solr) — as a single Helm release. This mirrors the docker-compose installer's
-single-instance-per-customer model: one release = one customer's full stack, not
-a shared multi-tenant deployment.
+Umbrella chart deploying the full Medical Summary stack — backend, frontend
+and database (custom pgvector/ParadeDB Postgres) — as a single Helm release.
+This mirrors the docker-compose installer's single-instance-per-customer model:
+one release = one customer's full stack, not a shared multi-tenant deployment.
 
 ## Versioned distribution
 
@@ -21,7 +20,7 @@ images retain their independently versioned pins.
 
 Packaging expands the staged umbrella values with all four subcharts' defaults.
 The delivered chart's `helm show values` output includes the full backend,
-frontend, database, and Health Discovery settings, and the distribution includes
+frontend and database settings, and the distribution includes
 a matching `values-customer.yaml` to customize. This expansion is generated during
 packaging; source subchart defaults remain the authoritative definitions.
 
@@ -75,10 +74,9 @@ create the Secret out-of-band (e.g. via your GitOps/secrets tooling) and point
 
 | Subchart | existingSecret keys |
 |---|---|
-| `backend` | `POSTGRES_PASSWORD`, `HEALTH_DISCOVERY_API_TOKEN`, `MEDICAL_DIALOG_AZURE_KEY`, `AZURE_API_KEY`, `GOOGLE_API_KEY`, `STACKIT_API_KEY`, `OAUTH2_CLIENT_ID`, `OAUTH2_CLIENT_SECRET`, `LOCAL_AUTH_SECRET`, `OAUTH2_SCOPE`, `OAUTH2_AUTHORIZATION_URL`, `OAUTH2_TOKEN_URL`, `OAUTH2_REDIRECT_URI`, `OPENID_CONNECT_CONFIG_URL`, `JWT_AUD_CLAIM`, `JWT_ISS_CLAIM` |
+| `backend` | `POSTGRES_PASSWORD`, `MEDICAL_DIALOG_AZURE_KEY`, `AZURE_API_KEY`, `GOOGLE_API_KEY`, `STACKIT_API_KEY`, `OAUTH2_CLIENT_ID`, `OAUTH2_CLIENT_SECRET`, `LOCAL_AUTH_SECRET`, `OAUTH2_SCOPE`, `OAUTH2_AUTHORIZATION_URL`, `OAUTH2_TOKEN_URL`, `OAUTH2_REDIRECT_URI`, `OPENID_CONNECT_CONFIG_URL`, `JWT_AUD_CLAIM`, `JWT_ISS_CLAIM` |
 | `frontend` | `NEXT_PUBLIC_PATIENT_ENCRYPTION_KEY` |
 | `database` | `POSTGRES_PASSWORD` |
-| `health-discovery` (`mariadb.secrets.existingSecret`) | `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` |
 
 Configure the Azure endpoint under `backend.config.azureEndpoint`; the API key
 remains under `backend.secrets.values.azureApiKey`.
@@ -103,14 +101,6 @@ or `'[]'`, not a YAML list, plain URL, or empty string. Set `localAuthSecret` to
 a strong, random secret of at least 32 characters. An external backend Secret
 must include all listed keys and use the same value formats. Other unused keys
 can have empty values.
-
-Set `backend.secrets.healthDiscoveryTokenSecret` to read `HEALTH_DISCOVERY_API_TOKEN`
-from a separate Secret instead of the normal backend Secret. In that case the
-normal backend Secret does not need the token key; all other references stay unchanged.
-
-The `database` and `health-discovery.mariadb` Postgres/MySQL passwords must
-match what's configured in `backend`'s and `health-discovery.hd`'s connection
-secrets respectively — this chart does not cross-wire them automatically.
 
 ## Values layering
 
@@ -242,7 +232,7 @@ configuration must be restored or supplied deliberately by the administrator.
 
 ## Safe upgrades
 
-Backend and Health Discovery Deployments explicitly use `Recreate`. During a
+The Backend Deployment explicitly uses `Recreate`. During a
 pod-template update, Kubernetes terminates the old pods before creating their
 replacements. This avoids concurrent old/new pods using the same `ReadWriteOnce`
 PVC on different nodes. `rollingUpdate: null` explicitly removes stored rolling
@@ -330,13 +320,6 @@ backend CORS origins for that public origin. Preserve Host/path/forwarded header
 and WebSocket support at the customer proxy; keep direct HTTP private. Legacy
 `gateway.tls` settings are ignored. Set `gateway.enabled: false` for
 port-forward-only deployments.
-
-When `health-discovery.enabled` is true, the HTTPRoute also forwards
-`/health-discovery` unchanged to the Health Discovery Service on port 8080.
-Open `/health-discovery/` on the same Gateway hostname and port as the application.
-This exposes the HD UI and API; configure HD authentication and include this path
-behind the customer's HTTPS termination. The rule is omitted when Health
-Discovery is disabled.
 
 To attach to an existing Gateway instead of creating one:
 
@@ -460,188 +443,3 @@ The chart passes this as `PGDATA` without changing the PVC or mount path.
 The default is empty, retaining the image's original data directory. Do not
 change this setting for an initialized database unless it points to its existing
 data: selecting another directory does not migrate the database.
-
-HD, MariaDB, and Solr default to Pod volume groups 1000, 999, and 8983, matching
-the delivered images. Their `podSecurityContext` maps are configurable under
-`health-discovery.hd`, `health-discovery.mariadb`, and `health-discovery.solr`.
-The storage driver must honor `fsGroup`; otherwise an administrator must prepare
-group-writable volumes. Override the groups for different image identities;
-`podSecurityContext: false` omits the context for administrator-managed volumes.
-`fsGroupChangePolicy: Always` can repair mismatched descendant permissions when
-the volume root already has the expected group. Do not disable health probes
-to work around startup permission errors.
-
-## Health Discovery resources
-
-Enable `health-discovery.enabled` to deploy Health Discovery, MariaDB, and Solr.
-The Health Discovery pod requests and limits 16 GiB of RAM, with
-`health-discovery.hd.platformMaxMem: "14g"` reserving room for JVM overhead.
-MariaDB, Solr, the application, and Kubernetes need additional memory; use at
-least 24 GiB for the local Minikube cluster. With the Docker driver, check the
-actual node-container memory limit rather than relying on advertised node RAM.
-
-All three workloads use `global.imagePullSecrets`. Supply non-empty
-`health-discovery.mariadb.secrets.values.rootPassword` and `password`, or provide
-an existing Secret with `MYSQL_ROOT_PASSWORD` and `MYSQL_PASSWORD`. Health
-Discovery uses that same database-password Secret. Its startup probe allows up
-to ten minutes for initialization before readiness and liveness checks begin.
-
-By default the chart only deploys the containers. Either initialize Health Discovery
-manually and set `backend.secrets.values.healthDiscoveryApiToken`, or enable the
-bootstrap Job below.
-
-## Health Discovery bootstrap
-
-### License-only deployment
-
-Put your actual Averbis license file at `$HOME/.config/medical-summary/license.lic`,
-outside this repository and the Docker build context. Restrict the directory to
-your user and the file to mode 600. The filename is a local convention: Kubernetes
-stores it under the `license.lic` key of `bootstrap.licenseSecret` and the Job mounts
-it read-only at `/bootstrap/license/license.lic`. Do not put a license into chart
-values, a ConfigMap, Git, or a container image.
-
-Create or update the license Secret without printing its contents:
-
-```bash
-kubectl --context ms-helm -n ms-test create secret generic hd-license \
-  --from-file=license.lic="$HOME/.config/medical-summary/license.lic" \
-  --dry-run=client -o yaml | kubectl --context ms-helm -n ms-test apply -f -
-```
-
-For a packaged release, retain its matching bootstrap image and provision the
-`hd-admin` and `hd-token` Secrets described below; no image build is needed.
-The following commands build/use an unreleased local development image:
-
-```bash
-helm dependency update helm/medical-summary
-helm upgrade --install ms-test helm/medical-summary \
-  --kube-context ms-helm --namespace ms-test --reset-then-reuse-values \
-  --set bootstrap.enabled=true \
-  --set bootstrap.initializePipelines=false \
-  --set-string bootstrap.image.repository=medical-summary-installer \
-  --set-string bootstrap.image.tag=helm-bootstrap \
-  --set-string bootstrap.licenseSecret=hd-license \
-  --set-string bootstrap.adminSecret=hd-admin \
-  --set-string backend.secrets.healthDiscoveryTokenSecret=hd-token \
-  --wait --wait-for-jobs --timeout 60m
-```
-
-The Job uploads the license through the HD API, reuses or persists the API token,
-and refreshes the backend token reference. It does not create or alter projects
-or pipelines in this mode. Updating the Secret alone does not upload a license:
-run the Helm upgrade again to launch a new bootstrap Job with the new file.
-For full initialization later, set `bootstrap.initializePipelines=true`.
-The default remains full initialization.
-
-### Full initialization
-
-The opt-in `bootstrap.enabled` Job uploads a license, creates the configured backend
-project if missing, installs missing Medical Summary pipelines, ensures they and
-`pathology` are started, and refreshes the backend pods to read the generated token.
-It uses the `averbis` SDK, not Docker Compose or the Docker socket.
-
-Existing projects, pipeline configurations, and tokens are preserved. Only new
-pipelines receive `bootstrap.pipelineInstances` (default 1); `deid_tag` always has
-one instance. The Job is not a pipeline migration or credential-rotation tool.
-License upload runs on every bootstrap, so an updated mounted license is applied.
-An invalid existing API token fails the Job rather than silently rotating it.
-
-The versioned distribution pins a published installer image containing
-`scripts/bootstrap_health_discovery.py` and the bundled pipeline resources.
-Keep those defaults for customer installations. To test unreleased source changes
-locally, build/load an image from the repository root:
-
-```bash
-docker build -f installer/Dockerfile -t medical-summary-installer:helm-bootstrap .
-minikube -p ms-helm image load medical-summary-installer:helm-bootstrap
-```
-
-For a customer registry mirror, mirror the released installer image and override
-`bootstrap.image.repository` and `global.imagePullSecrets`, preserving its release
-tag. Bootstrap still requires a non-empty tag, set by the release packager.
-
-Provision these input Secrets outside Helm in the release namespace. Use your
-secret manager in production. Do not commit licenses or passwords.
-
-| Secret | Required keys |
-|---|---|
-| `bootstrap.licenseSecret` | `license.lic` |
-| `bootstrap.adminSecret` | `HD_ADMIN_USERNAME`, `HD_ADMIN_PASSWORD` |
-| `backend.secrets.healthDiscoveryTokenSecret` | `HEALTH_DISCOVERY_API_TOKEN`, initially empty for a new HD instance |
-
-The admin credentials must authenticate against the target Health Discovery instance.
-
-For local setup, using files prepared securely on your machine:
-
-```bash
-kubectl --context ms-helm -n ms-test create secret generic hd-license \
-  --from-file=license.lic=/secure/license.lic
-kubectl --context ms-helm -n ms-test create secret generic hd-admin \
-  --from-env-file=/secure/hd-admin.env
-kubectl --context ms-helm -n ms-test create secret generic hd-token \
-  --from-literal=HEALTH_DISCOVERY_API_TOKEN=
-```
-
-Create the empty token Secret only for a fresh instance: never overwrite a populated
-token Secret on upgrade. The Job persists a newly generated token before license and
-pipeline initialization, allowing retries to reuse it after a later step fails.
-The token Secret is not rendered or owned by Helm. Its contents must also be excluded
-from any external reconciliation that would reset them to an empty value.
-
-Enable initialization while retaining existing local release settings:
-
-```bash
-helm dependency update helm/medical-summary
-helm upgrade --install ms-test helm/medical-summary \
-  --kube-context ms-helm --namespace ms-test --reset-then-reuse-values \
-  --set bootstrap.enabled=true \
-  --set-string bootstrap.image.repository=medical-summary-installer \
-  --set-string bootstrap.image.tag=helm-bootstrap \
-  --set-string bootstrap.licenseSecret=hd-license \
-  --set-string bootstrap.adminSecret=hd-admin \
-  --set-string backend.secrets.healthDiscoveryTokenSecret=hd-token \
-  --wait --wait-for-jobs --timeout 60m
-```
-
-The Job uses a release-revision suffix to avoid immutable Job updates. It runs as an
-ordinary Job, not a post-install hook, so it can initialize HD while the backend
-starts. Its ServiceAccount can only get/patch the named token Secret and patch the
-named backend Deployment. It cannot create or enumerate Secrets. Input Secrets are
-mounted or injected by Kubernetes; credentials and token values are never printed.
-After every successful run, a token Secret resource-version annotation ensures
-the backend consumes the current token. Job success also requires every pipeline
-to reach the started state. Check the backend rollout after the Job if deploying
-without Helm's wait flags.
-
-`bootstrap.timeoutSeconds` bounds each SDK availability/pipeline wait (default 600).
-`activeDeadlineSeconds` caps the entire Job (default 3600), `backoffLimit` bounds
-retries (default 2), and `ttlSecondsAfterFinished` cleans up finished Jobs after
-one day. Inspect progress without printing Secrets:
-
-```bash
-kubectl --context ms-helm -n ms-test get jobs -l app.kubernetes.io/name=health-discovery-bootstrap
-kubectl --context ms-helm -n ms-test logs job/ms-test-hd-bootstrap-<release-revision>
-kubectl --context ms-helm -n ms-test rollout status deployment/ms-test-backend
-```
-
-## DB migrations
-
-The backend image's `entrypoint.sh` runs `scripts/run-migrations.sh`
-unconditionally before starting the server, same as in docker-compose. This
-chart does not add a separate migration Job/initContainer — keep
-`backend.replicaCount` at `1` (the default) to avoid concurrent migration
-races, matching the compose installer's single-instance assumption.
-
-The backend startup probe checks `/medical-summary-api/health` every 10 seconds
-and allows up to 60 failures (approximately 10 minutes) for migrations and worker
-initialization. Readiness and liveness probes start only after the startup probe
-succeeds. Override `backend.startupProbe` to tune this allowance for your cluster.
-
-## Validation
-
-```bash
-helm dependency update helm/medical-summary
-helm lint helm/medical-summary
-helm template my-customer helm/medical-summary -f values-my-customer.yaml
-```

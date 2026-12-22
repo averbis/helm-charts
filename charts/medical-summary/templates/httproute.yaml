@@ -1,4 +1,4 @@
-{{- if and .Values.gateway.enabled (or .Values.backend.enabled .Values.frontend.enabled (index .Values "health-discovery" "enabled")) }}
+{{- if and .Values.gateway.enabled (or .Values.backend.enabled .Values.frontend.enabled) }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -29,15 +29,6 @@ spec:
       backendRefs:
         - name: {{ printf "%s-backend" .Release.Name | quote }}
           port: {{ .Values.backend.service.httpPort }}
-    {{- end }}
-    {{- if index .Values "health-discovery" "enabled" }}
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /health-discovery
-      backendRefs:
-        - name: {{ printf "%s-health-discovery-hd" .Release.Name | quote }}
-          port: 8080
     {{- end }}
     {{- if .Values.frontend.enabled }}
     - matches:

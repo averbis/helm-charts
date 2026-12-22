@@ -1,6 +1,6 @@
 apiVersion: v2
 name: medical-summary
-description: Umbrella chart deploying the full Medical Summary stack (backend, frontend, database, health-discovery) as a single release per customer.
+description: Umbrella chart deploying the full Medical Summary stack (backend, frontend, database) as a single release per customer.
 type: application
 version: 0.1.0
 appVersion: "4.18.1"
@@ -17,7 +17,3 @@ dependencies:
     version: 0.1.0
     repository: "file://charts/database"
     condition: database.enabled
-  - name: health-discovery
-    version: 0.1.0
-    repository: "file://charts/health-discovery"
-    condition: health-discovery.enabled
