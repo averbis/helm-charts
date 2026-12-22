@@ -4,6 +4,9 @@ description: Umbrella chart deploying the full Medical Summary stack (backend, f
 type: application
 version: 0.1.0
 appVersion: "4.18.1"
+maintainers:
+  - name: averbis
+    email: info@averbis.com
 dependencies:
   - name: backend
     version: 0.1.0

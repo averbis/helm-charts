@@ -17,10 +17,6 @@ metadata:
   name: {{ $name }}
   namespace: {{ .Release.Namespace }}
 rules:
-  - apiGroups: [""]
-    resources: ["secrets"]
-    resourceNames: [{{ $tokenSecret | quote }}]
-    verbs: ["get", "patch"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
     resourceNames: [{{ printf "%s-backend" .Release.Name | quote }}]
