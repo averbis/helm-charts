@@ -10,13 +10,10 @@ maintainers:
 dependencies:
   - name: backend
     version: 0.1.0
-    repository: "file://charts/backend"
     condition: backend.enabled
   - name: frontend
     version: 0.1.0
-    repository: "file://charts/frontend"
     condition: frontend.enabled
   - name: database
     version: 0.1.0
-    repository: "file://charts/database"
     condition: database.enabled
