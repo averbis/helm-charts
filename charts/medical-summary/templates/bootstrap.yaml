@@ -1,0 +1,38 @@
+{{- if .Values.bootstrap.enabled }}
+{{- if not .Values.backend.enabled }}
+{{- fail "bootstrap requires backend.enabled=true" }}
+{{- end }}
+{{- $name := printf "%s-hd-bootstrap" .Release.Name | trunc 52 | trimSuffix "-" }}
+{{- $adminSecret := required "bootstrap requires bootstrap.adminSecret" .Values.bootstrap.adminSecret }}
+{{- $imageTag := required "bootstrap.image.tag must identify an installer image built with the bootstrap runner" .Values.bootstrap.image.tag }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: [{{ printf "%s-backend" .Release.Name | quote }}]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

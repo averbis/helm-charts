@@ -1,0 +1,273 @@
+{{- $configFileKeys := include "backend.configFileKeys" . | fromYamlArray -}}
+{{- $configSource := .Values.configFilesSource | default dict -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "backend.fullname" . }}
+  labels:
+    {{- include "backend.labels" . | nindent 4 }}
+spec:
+  # Single-instance-per-customer model: keep replicaCount at 1 unless the backend's
+  # DB migrations (run unconditionally on every pod start, see entrypoint.sh) are
+  # made safe to race across concurrent starts.
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      {{- include "backend.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "backend.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if .Values.configFiles }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- end }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and .Values.volumeInitialization.enabled (or .Values.persistence.data.enabled .Values.persistence.evaluationConfig.enabled) }}
+      initContainers:
+        - name: initialize-volumes
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["uv", "run", "--no-sync", "python", "-c"]
+          args:
+            - |
+              {{- .Files.Get "files/initialize_volumes.py" | nindent 14 }}
+          env:
+            - name: INITIALIZE_DATA
+              value: {{ .Values.persistence.data.enabled | quote }}
+            - name: INITIALIZE_EVALUATION_CONFIG
+              value: {{ .Values.persistence.evaluationConfig.enabled | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.volumeInitialization.resources | nindent 12 }}
+          volumeMounts:
+            {{- if .Values.persistence.data.enabled }}
+            - name: data
+              mountPath: /seed/data
+            {{- end }}
+            {{- if .Values.persistence.evaluationConfig.enabled }}
+            - name: evaluation-config
+              mountPath: /seed/evaluation-config
+            {{- end }}
+      {{- end }}
+      containers:
+        - name: backend
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 80
+            - name: mllp
+              containerPort: {{ .Values.service.mllpPort }}
+          env:
+            - name: POSTGRES_HOST
+              value: {{ include "backend.postgresHost" . }}
+            - name: POSTGRES_PORT
+              value: {{ .Values.config.postgresPort | quote }}
+            - name: POSTGRES_DB
+              value: {{ .Values.config.postgresDb | quote }}
+            - name: POSTGRES_USER
+              value: {{ .Values.config.postgresUser | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: POSTGRES_PASSWORD
+            - name: MEDICAL_DIALOG_AZURE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: MEDICAL_DIALOG_AZURE_KEY
+            - name: AZURE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: AZURE_API_KEY
+            - name: AZURE_ENDPOINT
+              value: {{ .Values.config.azureEndpoint | quote }}
+            - name: GOOGLE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: GOOGLE_API_KEY
+            - name: STACKIT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: STACKIT_API_KEY
+            - name: STACKIT_ENDPOINT
+              value: {{ .Values.config.stackitEndpoint | quote }}
+            - name: KDL_VERSION
+              value: {{ .Values.config.kdlVersion | quote }}
+            - name: MLLP_HOST
+              value: {{ .Values.config.mllpHost | quote }}
+            - name: MLLP_PORT
+              value: {{ .Values.service.mllpPort | quote }}
+            - name: MLLP_LIMIT
+              value: {{ .Values.config.mllpLimit | quote }}
+            - name: CORS_CUSTOM_ORIGINS
+              value: {{ .Values.config.corsCustomOrigins | quote }}
+            - name: MAX_DOCUMENT_SIZE
+              value: {{ .Values.config.maxDocumentSize | quote }}
+            - name: QUARANTINE_CLEANUP_THRESHOLD
+              value: {{ .Values.config.quarantineCleanupThreshold | quote }}
+            - name: OAUTH_ENABLED
+              value: {{ .Values.config.oauthEnabled | quote }}
+            - name: OAUTH2_PKCE_ENABLED
+              value: {{ .Values.config.oauth2PkceEnabled | quote }}
+            - name: LOCAL_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: LOCAL_AUTH_SECRET
+            - name: LOCAL_MFA_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: LOCAL_MFA_ENCRYPTION_KEY
+                  optional: true
+            - name: OAUTH2_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: OAUTH2_CLIENT_ID
+            - name: OAUTH2_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: OAUTH2_CLIENT_SECRET
+            - name: OAUTH2_SCOPE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: OAUTH2_SCOPE
+            - name: OAUTH2_AUTHORIZATION_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: OAUTH2_AUTHORIZATION_URL
+            - name: OAUTH2_TOKEN_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: OAUTH2_TOKEN_URL
+            - name: OAUTH2_REDIRECT_URI
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: OAUTH2_REDIRECT_URI
+            - name: OPENID_CONNECT_CONFIG_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: OPENID_CONNECT_CONFIG_URL
+            - name: JWT_AUD_CLAIM
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: JWT_AUD_CLAIM
+            - name: JWT_ISS_CLAIM
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "backend.secretName" . }}
+                  key: JWT_ISS_CLAIM
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            {{- range $filename := $configFileKeys }}
+            - name: config-files
+              mountPath: /code/resources/logging/logging.json
+              subPath: {{ $filename | quote }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.persistence.data.enabled }}
+            - name: data
+              mountPath: /code/data
+            {{- end }}
+            {{- if .Values.persistence.logs.enabled }}
+            - name: logs
+              mountPath: /code/logs
+            {{- end }}
+            {{- if .Values.persistence.evaluationConfig.enabled }}
+            - name: evaluation-config
+              mountPath: /code/evaluation-config
+            {{- end }}
+            {{- if .Values.persistence.evaluationResults.enabled }}
+            - name: evaluation-results
+              mountPath: /code/evaluation-results
+            {{- end }}
+      volumes:
+        {{- if $configFileKeys }}
+        - name: config-files
+          {{- if $configSource.existingSecret }}
+          secret:
+            secretName: {{ $configSource.existingSecret | quote }}
+          {{- else }}
+          configMap:
+            name: {{ $configSource.existingConfigMap | default (printf "%s-config" (include "backend.fullname" .)) | quote }}
+          {{- end }}
+            items:
+              {{- range $filename := $configFileKeys }}
+              - key: {{ $filename | quote }}
+                path: {{ $filename | quote }}
+              {{- end }}
+        {{- end }}
+        {{- if .Values.persistence.data.enabled }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "backend.fullname" . }}-data
+        {{- end }}
+        {{- if .Values.persistence.logs.enabled }}
+        - name: logs
+          persistentVolumeClaim:
+            claimName: {{ include "backend.fullname" . }}-logs
+        {{- end }}
+        {{- if .Values.persistence.evaluationConfig.enabled }}
+        - name: evaluation-config
+          persistentVolumeClaim:
+            claimName: {{ include "backend.fullname" . }}-evaluation-config
+        {{- end }}
+        {{- if .Values.persistence.evaluationResults.enabled }}
+        - name: evaluation-results
+          persistentVolumeClaim:
+            claimName: {{ include "backend.fullname" . }}-evaluation-results
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

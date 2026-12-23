@@ -1,0 +1,33 @@
+image:
+  repository: ghcr.io/averbis-intern/medical-summary-database
+  tag: "0.3.0"
+  pullPolicy: IfNotPresent
+
+service:
+  port: 5432
+
+resources:
+  limits:
+    memory: 10Gi
+  requests:
+    memory: 2Gi
+
+config:
+  postgresDb: medical_summary_db
+  postgresUser: medical_summary_user
+  postgresDataDirectory: ""
+
+# pg_search requires this preload on PG < 17, especially with pre-existing volumes.
+extraArgs:
+  - "-c"
+  - "shared_preload_libraries=pg_search"
+
+secrets:
+  existingSecret: ""
+  values:
+    postgresPassword: ""
+
+persistence:
+  enabled: true
+  size: 20Gi
+  storageClassName: ""

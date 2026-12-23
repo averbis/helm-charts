@@ -1,0 +1,130 @@
+replicaCount: 1
+
+# Overridden by the parent umbrella chart's global values when installed as a subchart.
+global:
+  imagePullSecrets: []
+
+image:
+  repository: ghcr.io/averbis-intern/medical-summary-backend
+  tag: "4.18.1"
+  pullPolicy: IfNotPresent
+
+service:
+  httpPort: 80
+  mllpPort: 2575
+
+resources:
+  limits:
+    memory: 8Gi
+  requests:
+    memory: 2Gi
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+
+volumeInitialization:
+  enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+
+# Non-secret application config. Maps 1:1 to the env vars set in the docker-compose
+# installer's medical-summary-backend service.
+config:
+  postgresHost: "" # defaults to the release's database service if empty
+  postgresPort: 5432
+  postgresDb: medical_summary_db
+  postgresUser: medical_summary_user
+  kdlVersion: "2025"
+  mllpHost: "0.0.0.0"
+  mllpLimit: "100000000"
+  maxDocumentSize: "1000000"
+  quarantineCleanupThreshold: 28
+  oauthEnabled: false
+  oauth2PkceEnabled: false
+  corsCustomOrigins: "[]"
+  azureEndpoint: ""
+  stackitEndpoint: "https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1"
+
+# Secret values. Prefer `existingSecret` (bring-your-own-secret, created out-of-band)
+# over the `values` fallback, which is intended for local/dev use only.
+secrets:
+  existingSecret: ""
+  values:
+    localAuthSecret: ""
+    localMfaEncryptionKey: ""
+    postgresPassword: ""
+    medicalDialogAzureKey: ""
+    azureApiKey: ""
+    googleApiKey: ""
+    stackitApiKey: ""
+    oauth2ClientId: ""
+    oauth2ClientSecret: ""
+    oauth2Scope: ""
+    oauth2AuthorizationUrl: ""
+    oauth2TokenUrl: ""
+    oauth2RedirectUri: ""
+    openidConnectConfigUrl: ""
+    jwtAudClaim: ""
+    jwtIssClaim: ""
+
+persistence:
+  data:
+    enabled: true
+    size: 10Gi
+    storageClassName: ""
+  logs:
+    enabled: true
+    size: 5Gi
+    storageClassName: ""
+  evaluationConfig:
+    enabled: true
+    size: 1Gi
+    storageClassName: ""
+  evaluationResults:
+    enabled: true
+    size: 5Gi
+    storageClassName: ""
+
+# Optional JSON-string override keyed by logging.json.
+# Mounted files are read-only; omitted files keep their image defaults.
+configFiles: {}
+
+# External sources must be in the release namespace; choose exactly one source.
+configFilesSource:
+  existingConfigMap: ""
+  existingSecret: ""
+  keys:
+    - logging.json
+
+startupProbe:
+  httpGet:
+    path: /medical-summary-api/health
+    port: http
+  failureThreshold: 60
+  periodSeconds: 10
+  timeoutSeconds: 5
+livenessProbe:
+  httpGet:
+    path: /medical-summary-api/health
+    port: http
+  initialDelaySeconds: 30
+  periodSeconds: 10
+readinessProbe:
+  httpGet:
+    path: /medical-summary-api/health
+    port: http
+  initialDelaySeconds: 30
+  periodSeconds: 10
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

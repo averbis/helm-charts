@@ -1,0 +1,51 @@
+# Default values for the medical-summary umbrella chart.
+# One Helm release == one full customer stack (matches the docker-compose installer's
+# single-instance-per-customer model). Override per customer with -f values-<customer>.yaml.
+
+global:
+  imageRegistry: ghcr.io/averbis-intern
+  imagePullSecrets: []
+  hostname: medical-summary.example.com
+
+gateway:
+  enabled: true
+  className: eg
+  annotations: {}
+  existingGateway:
+    name: ""
+    namespace: ""
+    sectionName: ""
+  mllp:
+    port: 2575
+    sectionName: mllp
+
+backend:
+  enabled: true
+
+frontend:
+  enabled: true
+
+database:
+  enabled: true
+
+bootstrap:
+  enabled: false
+  image:
+    repository: ghcr.io/averbis-intern/medical-summary-installer
+    tag: "4.18.1"
+    pullPolicy: IfNotPresent
+  licenseSecret: ""
+  adminSecret: ""
+  initializePipelines: true
+  pipelineInstances: 1
+  timeoutSeconds: 600
+  activeDeadlineSeconds: 3600
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi

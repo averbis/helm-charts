@@ -1,0 +1,59 @@
+replicaCount: 1
+
+# Overridden by the parent umbrella chart's global values when installed as a subchart.
+global:
+  imagePullSecrets: []
+  hostname: ""
+
+image:
+  repository: ghcr.io/averbis-intern/medical-summary-frontend
+  tag: "4.18.1"
+  pullPolicy: IfNotPresent
+
+service:
+  port: 3000
+
+resources:
+  limits:
+    memory: 3Gi
+  requests:
+    memory: 512Mi
+
+# NEXT_PUBLIC_BASE_URL is public (baked into client-side JS via envsubst at container
+# start, see frontend/env.sh) and therefore not a secret.
+config:
+  nextPublicBaseUrl: "" # defaults to http://<global.hostname>/medical-summary-api; override for customer HTTPS
+
+# NEXT_PUBLIC_PATIENT_ENCRYPTION_KEY is client-visible too, but treated as a secret
+# here to avoid committing a real key to values files (see installer default, which
+# uses a placeholder key that must be replaced per customer).
+secrets:
+  existingSecret: ""
+  values:
+    nextPublicPatientEncryptionKey: ""
+
+# Customer-branded static docs mounted at /app/public/docs. Populate via an
+# existingClaim (e.g. pre-loaded PVC) or leave disabled to use the image defaults.
+persistence:
+  docs:
+    enabled: false
+    existingClaim: ""
+    size: 1Gi
+    storageClassName: ""
+
+livenessProbe:
+  httpGet:
+    path: /medical-summary
+    port: http
+  initialDelaySeconds: 15
+  periodSeconds: 10
+readinessProbe:
+  httpGet:
+    path: /medical-summary
+    port: http
+  initialDelaySeconds: 15
+  periodSeconds: 10
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

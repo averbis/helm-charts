@@ -1,0 +1,22 @@
+apiVersion: v2
+name: medical-summary
+description: Umbrella chart deploying the full Medical Summary stack (backend, frontend, database) as a single release per customer.
+type: application
+version: 0.1.0
+appVersion: "4.18.1"
+maintainers:
+  - name: averbis
+    email: info@averbis.com
+dependencies:
+  - name: backend
+    version: 0.1.0
+    repository: "file://charts/backend"
+    condition: backend.enabled
+  - name: frontend
+    version: 0.1.0
+    repository: "file://charts/frontend"
+    condition: frontend.enabled
+  - name: database
+    version: 0.1.0
+    repository: "file://charts/database"
+    condition: database.enabled
